@@ -1,6 +1,9 @@
 package com.example.recruitmentsystem;
 
 import com.example.recruitmentsystem.service.UserDirectory;
+import com.example.recruitmentsystem.service.RecruitmentService;
+import java.util.List;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -34,6 +37,29 @@ class SecurityRegressionTest {
 
     @Autowired
     private UserDirectory directory;
+
+    @Autowired
+    private RecruitmentService service;
+
+    @Test
+    void failedProfileReadsAndUpdatesPreserveOriginalCiphertext() throws Exception {
+        register("profilecheck", PASSWORD, "jobseeker");
+        var owner = directory.find("profilecheck").orElseThrow();
+        service.updateUserPersonalData("profilecheck", null, null, "Synthetic address");
+        service.updateUserSkills("profilecheck", List.of("Java"));
+        assertThat(service.profileFor(owner)).containsEntry("address", "Synthetic address")
+                .containsEntry("skills", List.of("java"));
+        String original = owner.getEncryptedPersonalData();
+        try {
+            owner.setEncryptedPersonalData("unreadable");
+            assertThatThrownBy(() -> service.profileFor(owner)).isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> service.updateUserSkills("profilecheck", List.of("SQL")))
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(owner.getEncryptedPersonalData()).isEqualTo("unreadable");
+        } finally {
+            owner.setEncryptedPersonalData(original);
+        }
+    }
 
     @BeforeEach
     void registerAccounts() throws Exception {

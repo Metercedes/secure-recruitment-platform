@@ -236,80 +236,57 @@ public class RecruitmentService {
     }
 
     public void updateUserSkills(String username, List<String> skills) {
-        User user = userDirectory.find(username).orElse(null);
-        if (user != null) {
-            try {
-                // Decrypt existing personal data
-                Map<String, Object> personalData = getDecryptedPersonalData(user);
-                
-                // Update skills
-                personalData.put("skills", skills.stream().map(String::toLowerCase).collect(Collectors.toList()));
-                
-                // Re-encrypt and save
-                String jsonData = objectMapper.writeValueAsString(personalData);
-                user.setEncryptedPersonalData(encryptionService.encrypt(jsonData));
-                
-                // Update transient field for immediate use
-                user.setSkills(skills.stream().map(String::toLowerCase).collect(Collectors.toList()));
-            } catch (Exception e) {
-                log.warn("Failed to update skills for user: {}", username);
-            }
+        User user = userDirectory.find(username).orElseThrow();
+        List<String> normalised = skills.stream().map(skill -> skill.toLowerCase(Locale.ROOT)).toList();
+        synchronized (user) {
+            updateProfile(user, Map.of("skills", normalised));
+            user.setSkills(normalised);
         }
     }
-    
+
     public void updateUserPersonalData(String username, String personalId, String phoneNumber, String address) {
-        User user = userDirectory.find(username).orElse(null);
-        if (user != null) {
-            try {
-                // Decrypt existing personal data
-                Map<String, Object> personalData = getDecryptedPersonalData(user);
-                
-                // Update personal information
-                if (personalId != null) personalData.put("personalId", personalId);
-                if (phoneNumber != null) personalData.put("phoneNumber", phoneNumber);
-                if (address != null) personalData.put("address", address);
-                
-                // Re-encrypt and save
-                String jsonData = objectMapper.writeValueAsString(personalData);
-                user.setEncryptedPersonalData(encryptionService.encrypt(jsonData));
-                
-                // Update transient fields for immediate use
-                if (personalId != null) user.setPersonalId(personalId);
-                if (phoneNumber != null) user.setPhoneNumber(phoneNumber);
-                if (address != null) user.setAddress(address);
-            } catch (Exception e) {
-                log.warn("Failed to update personal data for user: {}", username);
-            }
+        Map<String, Object> changes = new HashMap<>();
+        if (personalId != null) changes.put("personalId", personalId);
+        if (phoneNumber != null) changes.put("phoneNumber", phoneNumber);
+        if (address != null) changes.put("address", address);
+        User user = userDirectory.find(username).orElseThrow();
+        synchronized (user) {
+            updateProfile(user, changes);
         }
     }
-    
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> getDecryptedPersonalData(User user) {
-        try {
-            if (user.getEncryptedPersonalData() == null || user.getEncryptedPersonalData().isEmpty()) {
-                // Return default structure
-                Map<String, Object> defaultData = new HashMap<>();
-                defaultData.put("skills", new ArrayList<String>());
-                defaultData.put("personalId", "");
-                defaultData.put("phoneNumber", "");
-                defaultData.put("address", "");
-                return defaultData;
+
+    private void updateProfile(User user, Map<String, Object> changes) {
+        Map<String, Object> fields = readProfile(user);
+        fields.putAll(changes);
+        String ciphertext = encryptionService.encrypt(objectMapper.writeValueAsString(fields));
+        user.setEncryptedPersonalData(ciphertext);
+    }
+
+    private Map<String, Object> readProfile(User user) {
+        if (user.getEncryptedPersonalData() == null) {
+            return new HashMap<>();
+        }
+        String payload = encryptionService.decrypt(user.getEncryptedPersonalData());
+        return objectMapper.readValue(payload, new TypeReference<Map<String, Object>>() {});
+    }
+
+    public Map<String, Object> profileFor(User user) {
+        synchronized (user) {
+            Map<String, Object> fields = readProfile(user);
+            Map<String, Object> view = new HashMap<>();
+            view.put("username", user.getUsername());
+            view.put("userType", user.getUserType());
+            view.put("isAdmin", user.isAdmin());
+            if ("jobseeker".equals(user.getUserType())) {
+                view.put("skills", fields.getOrDefault("skills", List.of()));
             }
-            
-            String decryptedJson = encryptionService.decrypt(user.getEncryptedPersonalData());
-            return objectMapper.readValue(decryptedJson, new TypeReference<Map<String, Object>>() {});
-        } catch (Exception e) {
-            log.warn("{}", "Failed to decrypt personal data for user: " + user.getUsername());
-            // Return default structure on error
-            Map<String, Object> defaultData = new HashMap<>();
-            defaultData.put("skills", new ArrayList<String>());
-            defaultData.put("personalId", "");
-            defaultData.put("phoneNumber", "");
-            defaultData.put("address", "");
-            return defaultData;
+            for (String name : List.of("personalId", "phoneNumber", "address")) {
+                view.put(name, fields.getOrDefault(name, ""));
+            }
+            return view;
         }
     }
-    
+
     public boolean deleteUser(String username) {
         if (!userDirectory.exists(username)) {
             return false;
@@ -328,19 +305,4 @@ public class RecruitmentService {
         }).orElse(false);
     }
     
-    public void loadDecryptedDataForUser(User user) {
-        if (user == null) return;
-        
-        try {
-            Map<String, Object> personalData = getDecryptedPersonalData(user);
-            
-            // Set transient fields
-            user.setSkills((List<String>) personalData.get("skills"));
-            user.setPersonalId((String) personalData.get("personalId"));
-            user.setPhoneNumber((String) personalData.get("phoneNumber"));
-            user.setAddress((String) personalData.get("address"));
-        } catch (Exception e) {
-            log.warn("{}", "Failed to load decrypted data for user: " + user.getUsername());
-        }
-    }
 }

@@ -97,6 +97,7 @@ async function initialise() {
             const profile = await request('/api/user/profile');
             for (const key of ['personalId', 'phoneNumber', 'address']) byId(key).value = profile[key] || '';
             byId('userSkills').value = (profile.skills || []).join(', ');
+            byId('profileContent').disabled = false;
         }
         if (byId('jobList')) await jobs();
         if (byId('matchList')) await matches();
