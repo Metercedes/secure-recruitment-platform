@@ -1,17 +1,18 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Register Applicant</title>
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body onload="checkAuth()">
+<body>
 <h2>Register Applicant</h2>
-<form onsubmit="event.preventDefault(); registerApplicant();">
+<form id="applicantForm">
     <input type="text" id="applicantName" placeholder="Name" required>
     <input type="text" id="applicantSkills" placeholder="Skills (comma separated)" required>
     <button type="submit">Register</button>
 </form>
 <p><a href="/index.html">Back to Home</a></p>
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
 </body>
 </html>

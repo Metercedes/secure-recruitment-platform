@@ -169,6 +169,9 @@ public class UserDirectory {
     }
 
     public void recordFailure(String username) {
+        if (!users.containsKey(username)) {
+            return;
+        }
         int attempts = failedAttempts.merge(username, 1, Integer::sum);
         if (attempts >= MAX_ATTEMPTS) {
             lockedUntil.put(username, Instant.now().plus(LOCKOUT_DURATION));
@@ -198,6 +201,6 @@ public class UserDirectory {
         users.remove(username);
         failedAttempts.remove(username);
         lockedUntil.remove(username);
-        securityLog.info("Account deleted: {}", username);
+        securityLog.info("Account removed from the directory");
     }
 }

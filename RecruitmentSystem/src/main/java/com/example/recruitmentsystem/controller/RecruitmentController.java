@@ -204,7 +204,7 @@ public class RecruitmentController {
         if (!service.deleteUser(targetUsername)) {
             return ResponseEntity.status(404).body(Map.of("success", false, "message", "User not found"));
         }
-        log.info("Account {} deleted by administrator {}", targetUsername, principal.getName());
+        log.info("Administrator {} deleted an account", principal.getName());
         return ResponseEntity.ok(Map.of("success", true, "message", "User deleted successfully"));
     }
 
@@ -215,7 +215,7 @@ public class RecruitmentController {
         if (!service.banUser(targetUsername)) {
             return ResponseEntity.status(404).body(Map.of("success", false, "message", "User not found"));
         }
-        log.info("Account {} banned by administrator {}", targetUsername, principal.getName());
+        log.info("Administrator {} banned an account", principal.getName());
         return ResponseEntity.ok(Map.of("success", true, "message", "User banned successfully"));
     }
 }

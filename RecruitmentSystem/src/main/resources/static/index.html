@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Recruitment System</title>
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body onload="checkAuth(); getNotifications();">
+<body>
 <h2>Recruitment System</h2>
 <nav>
     <a href="/add-job.html">Add Job</a>
@@ -15,21 +15,14 @@
     <a href="/ratings.html">Ratings</a>
     <a href="/faq.html">FAQ</a>
     <a href="/profile.html">Profile</a>
-    <a href="/admin-panel.html" id="adminLink" style="display: none;">Admin Panel</a>
+    <a href="/admin-panel.html" id="adminLink" hidden>Admin Panel</a>
 </nav>
 <h3>Notifications</h3>
 <div id="notificationList"></div>
 <p>Welcome to the Recruitment System!</p>
-<script src="/js/auth-check.js"></script>
+
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
-<script>
-// Show admin link for admins
-document.addEventListener('DOMContentLoaded', function() {
-    const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
-    if (currentUser && currentUser.isAdmin) {
-        document.getElementById('adminLink').style.display = 'inline';
-    }
-});
-</script>
+
 </body>
 </html>

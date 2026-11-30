@@ -23,12 +23,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * One test per finding in docs/security-review.md.
- *
- * <p>Each asserts the behaviour the original code got wrong, so a regression re-opens a specific,
- * documented vulnerability rather than merely failing a test.
- */
 @SpringBootTest
 @AutoConfigureMockMvc
 class SecurityRegressionTest {

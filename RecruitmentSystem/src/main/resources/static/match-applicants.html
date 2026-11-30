@@ -1,14 +1,15 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Match Applicants</title>
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body onload="checkAuth(); showMatches();">
+<body>
 <h2>Match Applicants</h2>
 <ul id="matchList"></ul>
-<button onclick="showMatches()">Show Matches</button>
+<button id="matchButton">Show Matches</button>
 <p><a href="/index.html">Back to Home</a></p>
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
 </body>
 </html>

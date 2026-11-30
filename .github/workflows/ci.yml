@@ -16,31 +16,45 @@ jobs:
       run:
         working-directory: RecruitmentSystem
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '25'
           distribution: temurin
           cache: maven
       - name: Build and test
         run: mvn -B verify
-      - name: Generate SBOM
-        run: mvn -B cyclonedx:makeAggregateBom
-      - uses: actions/upload-artifact@v7
+      - name: Keep test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: reports
-          path: |
-            RecruitmentSystem/target/surefire-reports
-            RecruitmentSystem/target/sbom.json
+          name: test-results
+          path: RecruitmentSystem/target/surefire-reports/*.txt
           retention-days: 14
-
-      - name: Scan the SBOM for known vulnerabilities
-        uses: anchore/scan-action@v7
+      - name: Check the running application
+        working-directory: .
+        run: python3 scripts/check_http.py RecruitmentSystem/target/recruitment-platform-1.0.0.jar
+      - name: Check Tomcat advisory applicability
+        working-directory: .
+        run: python3 scripts/cluster_vex.py RecruitmentSystem/target/recruitment-platform-1.0.0.jar > cluster.vex.json
+      - id: grype
+        uses: anchore/scan-action/download-grype@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7
         with:
-          sbom: RecruitmentSystem/target/sbom.json
-          fail-build: true
-          severity-cutoff: high
+          grype-version: v0.118.0
+      - name: Scan the runtime SBOM
+        working-directory: .
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: '"$GRYPE" sbom:RecruitmentSystem/target/classes/META-INF/sbom/application.cdx.json --vex cluster.vex.json --fail-on high -o json > grype.json'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: dependency-assessment
+          path: |
+            grype.json
+            cluster.vex.json
+            RecruitmentSystem/target/classes/META-INF/sbom/application.cdx.json
+          retention-days: 14
 
   codeql:
     runs-on: ubuntu-latest
@@ -48,17 +62,17 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '25'
           distribution: temurin
-      - uses: github/codeql-action/init@v4
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           languages: java-kotlin
           queries: security-extended
       - name: Compile for analysis
         run: mvn -B -f RecruitmentSystem/pom.xml compile
-      - uses: github/codeql-action/analyze@v4
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           category: /language:java-kotlin

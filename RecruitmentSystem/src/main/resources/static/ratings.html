@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Ratings</title>
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body onload="checkAuth()">
+<body>
 <h2>Employer/Company Ratings</h2>
 <nav>
     <a href="/index.html">Home</a>
@@ -15,7 +15,7 @@
     <a href="/settings.html">Settings</a>
 </nav>
 <h3>Submit Rating</h3>
-<form id="ratingForm" onsubmit="event.preventDefault(); submitRating();">
+<form id="ratingForm">
     <input type="text" id="targetUsername" placeholder="Employer/Company Username" required>
     <select id="ratingScore" required>
         <option value="1">1</option>
@@ -29,8 +29,9 @@
 </form>
 <h3>View Ratings</h3>
 <input type="text" id="viewTargetUsername" placeholder="Enter Employer/Company Username">
-<button onclick="viewRatings()">View Ratings</button>
+<button id="ratingsButton">View Ratings</button>
 <div id="ratingsList"></div>
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
 </body>
 </html>

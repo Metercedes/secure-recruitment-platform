@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>View Jobs</title>
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body onload="checkAuth(); viewJobs();">
+<body>
 <h2>View Jobs</h2>
 <nav>
     <a href="/index.html">Home</a>
@@ -20,8 +20,9 @@
 <input type="text" id="filterDifficulty" placeholder="Difficulty (Easy/Medium/Hard)">
 <input type="text" id="filterSkill" placeholder="Skill (e.g., Java)">
 <input type="number" id="filterRating" placeholder="Min Employer Rating (1-5)" step="0.1">
-<button onclick="viewJobs()">Apply Filters</button>
+<button id="filterButton">Apply Filters</button>
 <ul id="jobList"></ul>
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
 </body>
 </html>

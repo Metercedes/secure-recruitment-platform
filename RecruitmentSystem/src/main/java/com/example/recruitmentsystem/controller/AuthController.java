@@ -21,6 +21,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,11 +37,14 @@ public class AuthController {
 
     private static final Logger securityLog = LoggerFactory.getLogger("SECURITY");
 
+    private final SessionAuthenticationStrategy sessionStrategy;
     private final AuthenticationManager authenticationManager;
     private final UserDirectory directory;
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
-    public AuthController(AuthenticationManager authenticationManager, UserDirectory directory) {
+    public AuthController(AuthenticationManager authenticationManager, UserDirectory directory,
+                          SessionAuthenticationStrategy sessionStrategy) {
+        this.sessionStrategy = sessionStrategy;
         this.authenticationManager = authenticationManager;
         this.directory = directory;
     }
@@ -49,7 +54,8 @@ public class AuthController {
      * page load so a login POST already has a token to echo back.
      */
     @GetMapping("/csrf")
-    public ResponseEntity<Void> csrf() {
+    public ResponseEntity<Void> csrf(CsrfToken token) {
+        token.getToken(); // Materialise the deferred cookie for the browser.
         return ResponseEntity.noContent().build();
     }
 
@@ -61,6 +67,7 @@ public class AuthController {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.username(), request.password()));
 
+            sessionStrategy.onAuthentication(authentication, httpRequest, httpResponse);
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
@@ -76,15 +83,15 @@ public class AuthController {
             // Deliberately the same response as a wrong password. Confirming that an account is
             // locked confirms that it exists, and the original code reported both the lockout and
             // the attempt count, which told an attacker exactly where they were.
-            return rejected(request.username());
+            return rejected();
         } catch (AuthenticationException e) {
             directory.recordFailure(request.username());
-            return rejected(request.username());
+            return rejected();
         }
     }
 
-    private ResponseEntity<Map<String, String>> rejected(String username) {
-        securityLog.warn("Authentication rejected for {}", username);
+    private ResponseEntity<Map<String, String>> rejected() {
+        securityLog.warn("Authentication rejected");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("error", "Invalid username or password"));
     }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Register</title>
     <link rel="stylesheet" href="/css/styles.css">
@@ -7,15 +7,17 @@
 </head>
 <body>
 <h2>Register</h2>
-<form id="registerForm" onsubmit="event.preventDefault(); register();">
+<form id="registerForm">
     <input type="text" id="username" placeholder="Username" required>
-    <input type="password" id="password" placeholder="Password" required oninput="updatePasswordStrength()">
+    <input type="password" id="password" placeholder="Password" required>
     <div id="passwordStrength"></div>
     <div id="passwordStrengthText"></div>
+    <label>Account type <select id="userType"><option value="jobseeker">Job seeker</option><option value="employer">Employer</option></select></label>
     <button type="submit">Register</button>
 </form>
 <p><a href="/login.html">Back to Login</a></p>
 <script src="/js/password-strength.js"></script>
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
 </body>
 </html>

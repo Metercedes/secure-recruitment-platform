@@ -1,42 +1,24 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Job Seeker Login</title>
     <link rel="stylesheet" href="/css/styles.css">
-    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
-    <style>
-        .login-container {
-            max-width: 400px;
-            margin: 50px auto;
-            padding: 20px;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            background: #f9f9f9;
-        }
-        .error-message {
-            color: #dc3545;
-            margin: 10px 0;
-            padding: 10px;
-            background: #f8d7da;
-            border: 1px solid #f5c6cb;
-            border-radius: 4px;
-            display: none;
-        }
-    </style>
+
 </head>
 <body>
 <div class="login-container">
     <h2>Job Seeker Login</h2>
     <div id="errorMessage" class="error-message"></div>
-    <form id="loginForm" onsubmit="event.preventDefault(); login('jobseeker');">
+    <form id="loginForm">
         <input type="text" id="username" placeholder="Username" required>
         <input type="password" id="password" placeholder="Password" required>
-        <div class="g-recaptcha" data-sitekey="your-site-key-here"></div>
+
         <button type="submit">Login</button>
     </form>
     <p><a href="/register.html?type=jobseeker">Register as Job Seeker</a></p>
     <p><a href="/employer-login.html">Employer Login</a></p>
 </div>
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
 </body>
 </html>

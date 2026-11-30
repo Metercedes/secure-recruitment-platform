@@ -1,617 +1,144 @@
-// Session-based API access.
-//
-// The previous version sent `X-Username` on every request, which meant the browser told the
-// server who the user was. Identity now comes from the session cookie, and the CSRF token is
-// read from the cookie the server sets and echoed back on every state-changing request.
-function readCookie(name) {
-    const match = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]*)'));
-    return match ? decodeURIComponent(match[2]) : null;
-}
+const byId = id => document.getElementById(id);
+const value = id => byId(id).value.trim();
+const list = id => value(id).split(',').map(item => item.trim()).filter(Boolean);
+const notice = message => { byId('status').textContent = message; };
 
-async function ensureCsrfToken() {
-    if (!readCookie('XSRF-TOKEN')) {
-        await fetch('/api/auth/csrf', { credentials: 'include' });
+async function request(path, body, method = body === undefined ? 'GET' : 'POST') {
+    const headers = {};
+    if (method !== 'GET') {
+        const readToken = () => document.cookie.split('; ').find(s => s.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length);
+        if (!readToken()) await fetch('/api/auth/csrf');
+        const token = readToken();
+        if (!token) throw new Error('Could not obtain a form token. Allow cookies and try again.');
+        headers['X-XSRF-TOKEN'] = decodeURIComponent(token);
     }
-    return readCookie('XSRF-TOKEN');
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await fetch(path, { method, headers, body: JSON.stringify(body) });
+    if (response.status === 204) return {};
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || result.message || ('Request failed (' + response.status + ')'));
+    return result;
 }
 
-async function apiFetch(url, options = {}) {
-    const opts = { credentials: 'include', ...options };
-    opts.headers = { ...(options.headers || {}) };
-    const method = (opts.method || 'GET').toUpperCase();
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-        const token = await ensureCsrfToken();
-        if (token) {
-            opts.headers['X-XSRF-TOKEN'] = token;
+function bind(id, event, action) {
+    byId(id)?.addEventListener(event, async e => {
+        e.preventDefault();
+        try {
+            notice('');
+            await action(e);
+        } catch (error) {
+            notice(error.message);
         }
+    });
+}
+
+function renderRows(id, rows, describe, tag = 'p') {
+    const container = byId(id);
+    container.replaceChildren();
+    if (!rows.length) container.textContent = 'No results.';
+    for (const row of rows) {
+        const item = document.createElement(tag);
+        item.textContent = describe(row);
+        container.append(item);
     }
-    const response = await fetch(url, opts);
-    if (response.status === 401) {
-        currentUser = null;
-        localStorage.removeItem('currentUser');
-        if (!window.location.pathname.endsWith('login.html')) {
-            window.location.href = 'login.html';
+}
+
+async function jobs() {
+    const query = new URLSearchParams();
+    for (const [name, id] of Object.entries({salaryRange: 'filterSalary', difficulty: 'filterDifficulty',
+            skill: 'filterSkill', minRating: 'filterRating'})) {
+        if (value(id)) query.set(name, value(id));
+    }
+    const rows = await request('/api/jobs?' + query);
+    renderRows('jobList', rows, job => [job.title, job.description, job.salaryRange, job.difficulty,
+        job.requiredSkills.join(', '), job.benefits.join(', '), job.employerUsername].join(' · '), 'li');
+    for (const [index, job] of rows.entries()) {
+        const item = byId('jobList').children[index];
+        const form = document.createElement('form');
+        const field = document.createElement('input');
+        field.placeholder = 'Add a comment';
+        field.required = true;
+        const button = document.createElement('button');
+        button.textContent = 'Comment';
+        form.append(field, button);
+        item.append(form);
+        const comments = await request('/api/comments?' + new URLSearchParams({jobId: job.id}));
+        for (const comment of comments) {
+            const paragraph = document.createElement('p');
+            paragraph.textContent = comment.commenter + ': ' + comment.content;
+            item.append(paragraph);
         }
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            try {
+                await request('/api/comments', {jobId: job.id, content: field.value});
+                await jobs();
+            } catch (error) { notice(error.message); }
+        });
     }
-    return response;
 }
 
-let currentUser = null;
-let sessionTimer = null;
+async function matches() {
+    renderRows('matchList', await request('/api/matches'), String, 'li');
+}
 
-// Enhanced login function with better error handling
-function login(userType) {
-    const username = document.getElementById('username').value.trim();
-    const password = document.getElementById('password').value;
-    
-    // Get reCAPTCHA token
-    let recaptchaToken = 'mock-recaptcha-token'; // Default for testing
-    if (typeof grecaptcha !== 'undefined') {
-        recaptchaToken = grecaptcha.getResponse();
-        if (!recaptchaToken) {
-            alert('Please complete the reCAPTCHA verification');
-            return;
+async function initialise() {
+    const publicPage = /\/(register|login|jobseeker-login|employer-login|faq)\.html$/.test(location.pathname);
+    if (!publicPage) {
+        const response = await fetch('/api/auth/session');
+        if (response.status === 401) { location.replace('/login.html'); return; }
+        if (!response.ok) throw new Error('Could not read the current session.');
+        const account = await response.json();
+        if (byId('adminLink')) byId('adminLink').hidden = !account.admin;
+        if (byId('notificationList') && account.userType === 'jobseeker')
+            renderRows('notificationList', await request('/api/notifications'), n => n.message);
+        if (byId('skillsSection')) byId('skillsSection').hidden = account.userType !== 'jobseeker';
+        if (byId('personalDataForm')) {
+            const profile = await request('/api/user/profile');
+            for (const key of ['personalId', 'phoneNumber', 'address']) byId(key).value = profile[key] || '';
+            byId('userSkills').value = (profile.skills || []).join(', ');
         }
+        if (byId('jobList')) await jobs();
+        if (byId('matchList')) await matches();
     }
-    
-    if (!username || !password || !recaptchaToken) {
-        alert('Please fill all fields and complete reCAPTCHA');
-        return;
-    }
-    
-    // Disable login button to prevent double submission
-    const loginButton = document.querySelector('button[type="submit"]');
-    if (loginButton) {
-        loginButton.disabled = true;
-        loginButton.textContent = 'Logging in...';
-    }
-    
-    apiFetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, recaptchaToken })
-    })
-        .then(response => {
-            return response.json();
-        })
-        .then(data => {
-            if (data.success) {
-                currentUser = { username: data.username, isAdmin: data.isAdmin, userType: data.userType };
-                localStorage.setItem('currentUser', JSON.stringify(currentUser));
-                startSessionTimer(data.sessionTimeout);
-                const redirectUrl = data.wasLocked ? '/change-password.html' : '/index.html';
-                window.location.href = redirectUrl;
-            } else {
-                alert(data.message);
-                // Reset reCAPTCHA on failure
-                if (typeof grecaptcha !== 'undefined') {
-                    grecaptcha.reset();
-                }
-            }
-        })
-        .catch(error => {
-            console.error('[Login] Error:', error);
-            alert('Error: ' + error.message);
-            // Reset reCAPTCHA on error
-            if (typeof grecaptcha !== 'undefined') {
-                grecaptcha.reset();
-            }
-        })
-        .finally(() => {
-            // Re-enable login button
-            if (loginButton) {
-                loginButton.disabled = false;
-                loginButton.textContent = 'Login';
-            }
-        });
+    if (byId('userType') && new URLSearchParams(location.search).get('type') === 'employer')
+        byId('userType').value = 'employer';
 }
 
-// Enhanced register function with password validation
-function register() {
-    const username = document.getElementById('username').value.trim();
-    const password = document.getElementById('password').value;
-    const urlParams = new URLSearchParams(window.location.search);
-    const userType = urlParams.get('type') || 'jobseeker';
-    
-    if (!username || !password) {
-        alert('Please fill all fields');
-        return;
-    }
-    
-    // Client-side password validation
-    const passwordError = validatePasswordStrength(password);
-    if (passwordError) {
-        alert(passwordError);
-        return;
-    }
-    
-    // Disable register button
-    const registerButton = document.querySelector('button[type="submit"]');
-    if (registerButton) {
-        registerButton.disabled = true;
-        registerButton.textContent = 'Registering...';
-    }
-    
-    apiFetch('/api/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, userType })
-    })
-        .then(response => response.json())
-        .then(data => {
-            alert(data.message);
-            if (data.success) {
-                window.location.href = userType === 'employer' ? '/employer-login.html' : '/jobseeker-login.html';
-            }
-        })
-        .catch(error => {
-            console.error('[Register] Error:', error);
-            alert('Error: ' + error.message);
-        })
-        .finally(() => {
-            // Re-enable register button
-            if (registerButton) {
-                registerButton.disabled = false;
-                registerButton.textContent = 'Register';
-            }
-        });
+bind('loginForm', 'submit', async () => {
+    const account = await request('/api/auth/login', {username: value('username'), password: byId('password').value});
+    location.assign(account.wasLocked ? '/change-password.html' : '/index.html');
+});
+bind('registerForm', 'submit', async () => {
+    await request('/api/auth/register', {username: value('username'), password: byId('password').value, userType: value('userType')});
+    location.assign('/login.html');
+});
+bind('logoutButton', 'click', async () => { await request('/api/auth/logout', undefined, 'POST'); location.assign('/login.html'); });
+bind('changePasswordForm', 'submit', async () => {
+    notice((await request('/api/auth/change-password', {currentPassword: byId('oldPassword').value, newPassword: byId('newPassword').value})).message);
+    byId('changePasswordForm').reset();
+});
+bind('addJobForm', 'submit', async () => {
+    notice((await request('/api/jobs', {title: value('jobTitle'), description: value('jobDesc'), requirements: list('jobReqs'),
+        salaryRange: value('salaryRange'), difficulty: value('difficulty'), requiredSkills: list('requiredSkills'), benefits: list('benefits')})).message);
+    byId('addJobForm').reset();
+});
+bind('applicantForm', 'submit', async () => notice((await request('/api/applicants', {name: value('applicantName'), skills: list('applicantSkills')})).message));
+bind('personalDataForm', 'submit', async () => notice((await request('/api/user/personal-data', {personalId: value('personalId'),
+    phoneNumber: value('phoneNumber'), address: value('address')})).message));
+bind('skillsForm', 'submit', async () => notice((await request('/api/user/skills', {skills: list('userSkills')})).message));
+bind('ratingForm', 'submit', async () => notice((await request('/api/ratings', {target: value('targetUsername'), score: Number(value('ratingScore')), review: value('ratingReview')})).message));
+bind('ratingsButton', 'click', async () => renderRows('ratingsList', await request('/api/ratings?' + new URLSearchParams({target: value('viewTargetUsername')})), row => row.score + ' · ' + row.review));
+bind('filterButton', 'click', jobs);
+bind('matchButton', 'click', matches);
+bind('adminForm', 'submit', async event => {
+    const target = value('adminTarget');
+    const deleting = event.submitter.value === 'delete';
+    if (!confirm((deleting ? 'Delete ' : 'Ban ') + target + '?')) return;
+    const path = '/api/admin/users/' + encodeURIComponent(target);
+    notice((await request(deleting ? path : path + '/ban', undefined, deleting ? 'DELETE' : 'POST')).message);
+});
+for (const id of ['password', 'newPassword']) {
+    if (typeof updatePasswordStrength === 'function') byId(id)?.addEventListener('input', updatePasswordStrength);
 }
-
-// Password strength validation
-function validatePasswordStrength(password) {
-    if (password.length < 8) {
-        return 'Password must be at least 8 characters long';
-    }
-    if (!/[A-Z]/.test(password)) {
-        return 'Password must contain at least one uppercase letter';
-    }
-    if (!/[a-z]/.test(password)) {
-        return 'Password must contain at least one lowercase letter';
-    }
-    if (!/\d/.test(password)) {
-        return 'Password must contain at least one number';
-    }
-    if (!/[@#$%^&+=!]/.test(password)) {
-        return 'Password must contain at least one special character (@#$%^&+=!)';
-    }
-    return null;
-}
-
-function changePassword() {
-    const oldPassword = document.getElementById('oldPassword').value;
-    const newPassword = document.getElementById('newPassword').value;
-    const errorMessage = document.getElementById('errorMessage');
-    if (!oldPassword || !newPassword) {
-        if (errorMessage) {
-            errorMessage.style.display = 'block';
-            errorMessage.textContent = 'Please fill all fields';
-        }
-        return;
-    }
-    if (!currentUser) {
-        alert('Please log in');
-        window.location.href = userType === 'employer' ? '/employer-login.html' : '/jobseeker-login.html';
-        return;
-    }
-    apiFetch('/api/change-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: currentUser.username, oldPassword, newPassword })
-    })
-        .then(response => response.json())
-        .then(data => {
-            alert(data.message);
-            if (data.success) {
-                if (errorMessage) errorMessage.style.display = 'none';
-                window.location.href = '/index.html';
-            } else if (errorMessage) {
-                errorMessage.style.display = 'block';
-                errorMessage.textContent = data.message;
-            }
-        })
-        .catch(error => {
-            console.error('[ChangePassword] Error:', error);
-            if (errorMessage) {
-                errorMessage.style.display = 'block';
-                errorMessage.textContent = 'Error: ' + error.message;
-            }
-        });
-}
-
-function logout() {
-    if (!currentUser) {
-        window.location.href = currentUser && currentUser.userType === 'employer' ? '/employer-login.html' : '/jobseeker-login.html';
-        return;
-    }
-    apiFetch('/api/logout', {
-        method: 'POST',
-        headers: {}
-    })
-        .then(response => response.json())
-        .then(data => {
-            clearSession();
-            window.location.href = currentUser.userType === 'employer' ? '/employer-login.html' : '/jobseeker-login.html';
-        })
-        .catch(error => {
-            console.error('[logout] Error:', error);
-            clearSession();
-            window.location.href = currentUser.userType === 'employer' ? '/employer-login.html' : '/jobseeker-login.html';
-        });
-}
-
-function clearSession() {
-    currentUser = null;
-    localStorage.removeItem('currentUser');
-    if (sessionTimer) {
-        clearInterval(sessionTimer);
-        sessionTimer = null;
-    }
-}
-
-function startSessionTimer(seconds) {
-    let timeLeft = seconds;
-    const timerElement = document.getElementById('sessionTimer');
-    if (!timerElement) {
-        return;
-    }
-    updateTimerDisplay(timeLeft);
-    if (sessionTimer) clearInterval(sessionTimer);
-    sessionTimer = setInterval(() => {
-        timeLeft--;
-        updateTimerDisplay(timeLeft);
-        if (timeLeft <= 0) {
-            logout();
-        }
-    }, 1000);
-}
-
-function updateTimerDisplay(seconds) {
-    const timerElement = document.getElementById('sessionTimer');
-    if (!timerElement) {
-        return;
-    }
-    const minutes = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    timerElement.textContent = `Session expires in ${minutes}:${secs.toString().padStart(2, '0')}`;
-}
-
-function checkSession() {
-    if (!currentUser) {
-        return;
-    }
-    apiFetch('/api/session-time', {
-        headers: {}
-    })
-        .then(response => {
-            if (response.status === 401) {
-                logout();
-                return null;
-            }
-            return response.json();
-        })
-        .then(data => {
-            if (data && data.remainingTime <= 0) {
-                logout();
-            } else if (data) {
-            }
-        })
-        .catch(error => {
-            console.error('[checkSession] Error:', error);
-            logout();
-        });
-}
-
-function addJob() {
-    if (!currentUser) {
-        alert('Please log in');
-        window.location.href = currentUser && currentUser.userType === 'employer' ? '/employer-login.html' : '/jobseeker-login.html';
-        return;
-    }
-    if (!currentUser.isAdmin && currentUser.userType !== 'employer') {
-        document.getElementById('errorMessage').style.display = 'block';
-        document.getElementById('errorMessage').textContent = 'Only admins or employers can add jobs';
-        return;
-    }
-    const title = document.getElementById('jobTitle').value.trim();
-    const description = document.getElementById('jobDesc').value.trim();
-    const requirements = document.getElementById('jobReqs').value.split(',').map(r => r.trim().toLowerCase()).filter(r => r);
-    const salaryRange = document.getElementById('salaryRange').value.trim();
-    const difficulty = document.getElementById('difficulty').value.trim();
-    const requiredSkills = document.getElementById('requiredSkills').value.split(',').map(s => s.trim().toLowerCase()).filter(s => s);
-    const benefits = document.getElementById('benefits').value.split(',').map(b => b.trim()).filter(b => b);
-    if (!title || !description || !requirements.length || !salaryRange || !difficulty || !requiredSkills.length || !benefits.length) {
-        document.getElementById('errorMessage').style.display = 'block';
-        document.getElementById('errorMessage').textContent = 'Please fill all fields';
-        return;
-    }
-    apiFetch('/api/jobs', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ title, description, requirements, salaryRange, difficulty, requiredSkills, benefits })
-    })
-        .then(response => response.json())
-        .then(data => {
-            if (data.message === 'Job added') {
-                document.getElementById('addJobForm').reset();
-                document.getElementById('errorMessage').style.display = 'none';
-                alert('Job added successfully');
-            } else {
-                document.getElementById('errorMessage').style.display = 'block';
-                document.getElementById('errorMessage').textContent = data.message;
-            }
-        })
-        .catch(error => {
-            console.error('[AddJob] Error:', error);
-            document.getElementById('errorMessage').style.display = 'block';
-            document.getElementById('errorMessage').textContent = 'Error: ' + error.message;
-        });
-}
-
-function registerApplicant() {
-    const name = document.getElementById('applicantName').value.trim();
-    const skills = document.getElementById('applicantSkills').value.split(',').map(s => s.trim().toLowerCase()).filter(s => s);
-    if (!name || !skills.length) {
-        alert('Please fill all fields');
-        return;
-    }
-    apiFetch('/api/applicants', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, skills })
-    })
-        .then(response => response.json())
-        .then(data => {
-            alert(data.message);
-            if (data.message === 'Applicant registered') {
-                document.getElementById('applicantName').value = '';
-                document.getElementById('applicantSkills').value = '';
-            }
-        })
-        .catch(error => {
-            console.error('[RegisterApplicant] Error:', error);
-            alert('Error: ' + error.message);
-        });
-}
-
-function viewJobs() {
-    const salaryRange = document.getElementById('filterSalary')?.value || '';
-    const difficulty = document.getElementById('filterDifficulty')?.value || '';
-    const skill = document.getElementById('filterSkill')?.value || '';
-    const minRating = parseFloat(document.getElementById('filterRating')?.value) || null;
-    apiFetch(`/api/jobs?salaryRange=${encodeURIComponent(salaryRange)}&difficulty=${encodeURIComponent(difficulty)}&skill=${encodeURIComponent(skill)}&minRating=${minRating || ''}`, {
-        headers: {}
-    })
-        .then(response => response.json())
-        .then(jobs => {
-            const jobList = document.getElementById('jobList');
-            jobList.innerHTML = '';
-            if (jobs.length === 0) {
-                jobList.innerHTML = '<li>No jobs available</li>';
-            } else {
-                jobs.forEach(job => {
-                    const li = document.createElement('li');
-                    li.innerHTML = `
-                    ${job.title} - ${job.description}<br>
-                    Salary: ${job.salaryRange}, Difficulty: ${job.difficulty}<br>
-                    Skills: ${job.requiredSkills.join(', ')}<br>
-                    Benefits: ${job.benefits.join(', ')}<br>
-                    Employer: ${job.employerUsername} (Rating: ${job.employerRating.toFixed(1)})<br>
-                    <textarea id="comment-${job.id}" placeholder="Add a comment"></textarea>
-                    <button onclick="addComment('${job.id}')">Comment</button>
-                    <div id="comments-${job.id}"></div>
-                `;
-                    jobList.appendChild(li);
-                    apiFetch(`/api/comments?jobId=${job.id}`, {
-                        headers: {}
-                    })
-                        .then(res => res.json())
-                        .then(comments => {
-                            const commentDiv = document.getElementById(`comments-${job.id}`);
-                            comments.forEach(comment => {
-                                const p = document.createElement('p');
-                                p.textContent = `${comment.commenter}: ${comment.content} (${comment.timestamp})`;
-                                commentDiv.appendChild(p);
-                            });
-                        });
-                });
-            }
-        })
-        .catch(error => {
-            console.error('[ViewJobs] Error:', error);
-            alert('Error fetching jobs: ' + error.message);
-        });
-}
-
-function showMatches() {
-    if (!currentUser) {
-        window.location.href = currentUser && currentUser.userType === 'employer' ? '/employer-login.html' : '/jobseeker-login.html';
-        return;
-    }
-    apiFetch('/api/matches', {
-        headers: {}
-    })
-        .then(response => response.json())
-        .then(matches => {
-            const matchList = document.getElementById('matchList');
-            matchList.innerHTML = '';
-            if (matches.length === 0) {
-                matchList.innerHTML = '<li>No matches available</li>';
-            } else {
-                matches.forEach(match => {
-                    const li = document.createElement('li');
-                    li.textContent = match;
-                    matchList.appendChild(li);
-                });
-            }
-        })
-        .catch(error => {
-            console.error('[ShowMatches] Error:', error);
-            alert('Error fetching matches: ' + error.message);
-        });
-}
-
-function checkAuth() {
-    currentUser = JSON.parse(localStorage.getItem('currentUser'));
-    if (!currentUser) {
-        window.location.href = '/jobseeker-login.html';
-        return;
-    }
-    
-    // Enhanced role-based access control
-    const currentPath = window.location.pathname;
-    const userRole = currentUser.isAdmin ? 'admin' : currentUser.userType;
-    
-    if (window.location.pathname.includes('add-job.html') && !currentUser.isAdmin && currentUser.userType !== 'employer') {
-        document.body.innerHTML = '<h2>Only admins or employers can access this page</h2><a href="/index.html">Back to Home</a>';
-        return;
-    }
-    
-    if (window.location.pathname.includes('ratings.html') && currentUser.userType !== 'jobseeker') {
-        document.body.innerHTML = '<h2>Only job seekers can access ratings</h2><a href="/index.html">Back to Home</a>';
-        return;
-    }
-    
-    if (window.location.pathname.includes('match-applicants.html') && !currentUser.isAdmin && currentUser.userType !== 'employer') {
-        document.body.innerHTML = '<h2>Only admins or employers can access this page</h2><a href="/index.html">Back to Home</a>';
-        return;
-    }
-    
-    checkSession();
-}
-
-function submitRating() {
-    if (!currentUser) {
-        window.location.href = '/jobseeker-login.html';
-        return;
-    }
-    const targetUsername = document.getElementById('targetUsername').value.trim();
-    const score = parseInt(document.getElementById('ratingScore').value);
-    const review = document.getElementById('ratingReview').value.trim();
-    apiFetch('/api/ratings', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ target: targetUsername, score, review })
-    })
-        .then(response => response.json())
-        .then(data => {
-            alert(data.message);
-            if (data.success) {
-                document.getElementById('ratingForm').reset();
-            }
-        })
-        .catch(error => {
-            alert('Error: ' + error.message);
-        });
-}
-
-function viewRatings() {
-    const targetUsername = document.getElementById('viewTargetUsername').value.trim();
-    apiFetch(`/api/ratings?target=${targetUsername}`, {
-        headers: {}
-    })
-        .then(response => response.json())
-        .then(ratings => {
-            const ratingsList = document.getElementById('ratingsList');
-            ratingsList.innerHTML = '';
-            if (ratings.length === 0) {
-                ratingsList.innerHTML = '<p>No ratings available</p>';
-            } else {
-                ratings.forEach(rating => {
-                    const div = document.createElement('div');
-                    div.textContent = `${rating.rater}: ${rating.score}/5 - ${rating.review} (${rating.timestamp})`;
-                    ratingsList.appendChild(div);
-                });
-            }
-        })
-        .catch(error => {
-            alert('Error fetching ratings: ' + error.message);
-        });
-}
-
-function addComment(jobId) {
-    if (!currentUser) {
-        window.location.href = '/jobseeker-login.html';
-        return;
-    }
-    const content = document.getElementById(`comment-${jobId}`).value.trim();
-    if (!content) {
-        alert('Comment cannot be empty');
-        return;
-    }
-    apiFetch('/api/comments', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ jobId, content })
-    })
-        .then(response => response.json())
-        .then(data => {
-            alert(data.message);
-            if (data.success) {
-                document.getElementById(`comment-${jobId}`).value = '';
-                viewJobs();
-            }
-        })
-        .catch(error => {
-            alert('Error: ' + error.message);
-        });
-}
-
-function getNotifications() {
-    if (!currentUser) {
-        window.location.href = '/jobseeker-login.html';
-        return;
-    }
-    apiFetch('/api/notifications', {
-        headers: {}
-    })
-        .then(response => response.json())
-        .then(notifications => {
-            const notificationList = document.getElementById('notificationList');
-            if (notificationList) {
-                notificationList.innerHTML = '';
-                if (notifications.length === 0) {
-                    notificationList.innerHTML = '<p>No notifications</p>';
-                } else {
-                    notifications.forEach(notification => {
-                        const div = document.createElement('div');
-                        div.textContent = `${notification.message} (${notification.timestamp})`;
-                        notificationList.appendChild(div);
-                    });
-                }
-            }
-        })
-        .catch(error => {
-            alert('Error fetching notifications: ' + error.message);
-        });
-}
-
-function updateSkills() {
-    if (!currentUser) {
-        window.location.href = '/jobseeker-login.html';
-        return;
-    }
-    const skills = document.getElementById('userSkills').value.split(',').map(s => s.trim()).filter(s => s);
-    apiFetch('/api/user/skills', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ skills })
-    })
-        .then(response => response.json())
-        .then(data => {
-            alert(data.message);
-            if (data.success) {
-                document.getElementById('skillsForm').reset();
-            }
-        })
-        .catch(error => {
-            alert('Error: ' + error.message);
-        });
-}
+initialise().catch(error => notice(error.message));
