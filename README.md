@@ -22,6 +22,6 @@ mvn -B -f RecruitmentSystem/pom.xml clean verify
 python3 scripts/check_http.py RecruitmentSystem/target/recruitment-platform-1.0.0.jar
 ```
 
-The Maven suite exercises authorisation, CSRF, authentication responses and encryption. The HTTP check starts the packaged application on a temporary loopback port, registers a synthetic user, checks response headers and cookie attributes, and verifies the session after logout.
+The Maven suite exercises authorisation, CSRF, authentication responses and encryption. Profile edits preserve the existing ciphertext if the application cannot decrypt it. The session cookie is HttpOnly. The browser reads a separate CSRF cookie to construct the request header. Both cookies use SameSite=Strict. The HTTP check starts the packaged application on a temporary loopback port, registers a synthetic user, checks response headers and cookie attributes, and verifies the session after logout.
 
 CI runs CodeQL and scans the CycloneDX runtime inventory with Grype. Before classifying the Tomcat clustering advisory CVE-2026-133325 as inapplicable to this build, the workflow inspects the JAR and its dependencies for Apache Tribes classes. The scan report retains that decision. General request throttling, persistent storage and multi-instance session handling remain outside the demonstration.

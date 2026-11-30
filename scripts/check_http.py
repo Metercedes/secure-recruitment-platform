@@ -68,7 +68,10 @@ def exercise(base):
     call("/api/jobs", 200)
     call("/api/auth/session", 401)
     call("/api/auth/csrf", 204)
-    csrf = {"X-XSRF-TOKEN": next(c.value for c in cookies if c.name == "XSRF-TOKEN")}
+    token = next(c for c in cookies if c.name == "XSRF-TOKEN")
+    if token.has_nonstandard_attr("HttpOnly") or token.get_nonstandard_attr("SameSite") != "Strict":
+        raise AssertionError("Expected a script-readable, SameSite=Strict CSRF cookie")
+    csrf = {"X-XSRF-TOKEN": token.value}
     user = {"username": "reviewer", "password": password}
     call("/api/auth/register", 201, {**user, "userType": "jobseeker"}, csrf)
     call("/api/auth/login", 200, user, csrf)

@@ -5,7 +5,6 @@ import com.example.recruitmentsystem.model.Job;
 import com.example.recruitmentsystem.model.User;
 import com.example.recruitmentsystem.service.RecruitmentService;
 import java.security.Principal;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -178,19 +177,7 @@ public class RecruitmentController {
         if (user == null) {
             return ResponseEntity.status(404).body(Map.of("error", "User not found"));
         }
-        service.loadDecryptedDataForUser(user);
-
-        Map<String, Object> profile = new HashMap<>();
-        profile.put("username", user.getUsername());
-        profile.put("userType", user.getUserType());
-        profile.put("isAdmin", user.isAdmin());
-        if ("jobseeker".equals(user.getUserType())) {
-            profile.put("skills", user.getSkills());
-        }
-        profile.put("personalId", user.getPersonalId());
-        profile.put("phoneNumber", user.getPhoneNumber());
-        profile.put("address", user.getAddress());
-        return ResponseEntity.ok(profile);
+        return ResponseEntity.ok(service.profileFor(user));
     }
 
     @PreAuthorize("hasRole('ADMIN')")

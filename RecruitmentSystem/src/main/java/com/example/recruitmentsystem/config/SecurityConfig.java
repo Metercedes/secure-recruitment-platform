@@ -73,7 +73,9 @@ public class SecurityConfig {
 
     @Bean
     public CookieCsrfTokenRepository csrfRepository() {
-        return CookieCsrfTokenRepository.withHttpOnlyFalse();
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookieCustomizer(cookie -> cookie.sameSite("Strict"));
+        return repository;
     }
 
     @Bean
