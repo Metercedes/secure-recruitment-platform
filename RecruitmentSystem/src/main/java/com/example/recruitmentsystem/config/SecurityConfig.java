@@ -2,7 +2,17 @@ package com.example.recruitmentsystem.config;
 
 import com.example.recruitmentsystem.security.AppUserDetailsService;
 import com.example.recruitmentsystem.security.RestAuthenticationEntryPoint;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.ConcurrentSessionControlAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.RegisterSessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -48,20 +58,39 @@ public class SecurityConfig {
                                                        PasswordEncoder passwordEncoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
-        // Without this the provider reports "bad credentials" for a locked account, which would
-        // make the lockout invisible to the caller and to the audit log.
-        provider.setHideUserNotFoundExceptions(true);
         return new ProviderManager(provider);
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   RestAuthenticationEntryPoint entryPoint) throws Exception {
-        // The token is readable by the page's own scripts so a fetch() can echo it back, which
-        // is what makes the double-submit check work for this front end. It stays unreadable to
-        // any other origin, which is what makes it a defence.
-        CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+    public SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
 
+    @Bean
+    public HttpSessionEventPublisher sessionEvents() {
+        return new HttpSessionEventPublisher();
+    }
+
+    @Bean
+    public CookieCsrfTokenRepository csrfRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse();
+    }
+
+    @Bean
+    public SessionAuthenticationStrategy loginSessionStrategy(SessionRegistry registry,
+                                                               CookieCsrfTokenRepository csrfRepository) {
+        var limit = new ConcurrentSessionControlAuthenticationStrategy(registry);
+        limit.setMaximumSessions(3);
+        return new CompositeSessionAuthenticationStrategy(List.of(limit,
+                new ChangeSessionIdAuthenticationStrategy(), new RegisterSessionAuthenticationStrategy(registry),
+                new CsrfAuthenticationStrategy(csrfRepository)));
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   RestAuthenticationEntryPoint entryPoint,
+                                                   SessionRegistry registry,
+                                                   CookieCsrfTokenRepository csrfRepository) throws Exception {
         return http
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
@@ -71,7 +100,7 @@ public class SecurityConfig {
                         // A new session id is issued on login, so a session id an attacker
                         // planted before authentication is discarded rather than upgraded.
                         .sessionFixation(fixation -> fixation.changeSessionId())
-                        .maximumSessions(3))
+                        .maximumSessions(3).sessionRegistry(registry))
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.deny())
                         .contentTypeOptions(Customizer.withDefaults())

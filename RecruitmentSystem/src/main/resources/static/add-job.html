@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Add Job</title>
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body onload="checkAuth()">
+<body>
 <h2>Add Job</h2>
 <nav>
     <a href="/index.html">Home</a>
@@ -15,8 +15,8 @@
     <a href="/ratings.html">Ratings</a>
     <a href="/faq.html">FAQ</a>
 </nav>
-<div id="errorMessage" style="color: red; display: none;"></div>
-<form id="addJobForm" onsubmit="event.preventDefault(); addJob();">
+<div id="errorMessage"></div>
+<form id="addJobForm">
     <input type="text" id="jobTitle" placeholder="Job Title" required>
     <textarea id="jobDesc" placeholder="Job Description" required></textarea>
     <input type="text" id="jobReqs" placeholder="Requirements (comma-separated)" required>
@@ -26,6 +26,7 @@
     <input type="text" id="benefits" placeholder="Benefits (comma-separated)" required>
     <button type="submit">Add Job</button>
 </form>
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
 </body>
 </html>

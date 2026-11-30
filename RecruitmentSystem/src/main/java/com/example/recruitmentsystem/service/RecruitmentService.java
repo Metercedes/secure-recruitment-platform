@@ -316,14 +316,14 @@ public class RecruitmentService {
         }
         userDirectory.delete(username);
         notifications.remove(username);
-        log.info("Account and associated notifications removed for {}", username);
+        log.info("Removed account notifications");
         return true;
     }
     
     public boolean banUser(String username) {
         return userDirectory.find(username).map(user -> {
             user.setBanned(true);
-            log.info("Account banned: {}", username);
+            log.info("Applied account ban");
             return true;
         }).orElse(false);
     }

@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Settings</title>
     <link rel="stylesheet" href="/css/styles.css">
     <link rel="stylesheet" href="/css/password-strength.css">
 </head>
-<body onload="checkAuth()">
+<body>
 <h2>Settings</h2>
 <nav>
     <a href="/index.html">Home</a>
@@ -17,22 +17,23 @@
     <a href="/faq.html">FAQ</a>
 </nav>
 <h3>Update Skills (Job Seekers)</h3>
-<form id="skillsForm" onsubmit="event.preventDefault(); updateSkills();">
+<form id="skillsForm">
     <input type="text" id="userSkills" placeholder="Skills (comma-separated)">
     <button type="submit">Update Skills</button>
 </form>
 <h3>Change Password</h3>
-<div id="errorMessage" style="color: red; display: none;"></div>
-<form id="changePasswordForm" onsubmit="event.preventDefault(); changePassword();">
+<div id="errorMessage"></div>
+<form id="changePasswordForm">
     <input type="password" id="oldPassword" placeholder="Current Password" required>
-    <input type="password" id="newPassword" placeholder="New Password" required oninput="updatePasswordStrength()">
+    <input type="password" id="newPassword" placeholder="New Password" required>
     <div id="passwordStrength"></div>
     <div id="passwordStrengthText"></div>
     <button type="submit">Change Password</button>
 </form>
 <h3>Account</h3>
-<button id="logoutButton" onclick="logout()">Log Out</button>
+<button id="logoutButton">Log Out</button>
 <script src="/js/password-strength.js"></script>
+<p id="status" role="status"></p>
 <script src="/js/scripts.js"></script>
 </body>
 </html>
